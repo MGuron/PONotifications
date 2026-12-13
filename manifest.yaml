@@ -20,7 +20,7 @@ features:
     - command: /po-summary
       description: Post the PO status summary to the configured channel
       should_escape: false
-      url: https://YOUR-WORKER-DOMAIN/slack/events
+      url: https://po-notifications.mnguron19.workers.dev/slack/events
 
 oauth_config:
   scopes:
@@ -31,12 +31,12 @@ oauth_config:
 
 settings:
   event_subscriptions:
-    request_url: https://YOUR-WORKER-DOMAIN/slack/events
+    request_url: https://po-notifications.mnguron19.workers.dev/slack/events
     bot_events:
       - app_mention
   interactivity:
     is_enabled: true
-    request_url: https://YOUR-WORKER-DOMAIN/slack/events
+    request_url: https://po-notifications.mnguron19.workers.dev/slack/events
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
