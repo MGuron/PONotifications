@@ -16,19 +16,27 @@ features:
       type: global
       callback_id: po_status_summary
       description: Post the PO status summary to the configured channel
+  slash_commands:
+    - command: /po-summary
+      description: Post the PO status summary to the configured channel
+      should_escape: false
+      url: https://YOUR-WORKER-DOMAIN/slack/events
 
 oauth_config:
   scopes:
     bot:
       - chat:write
       - commands
+      - app_mentions:read
 
 settings:
   event_subscriptions:
-    request_url: https://po-notifications.vercel.app/slack/events
+    request_url: https://YOUR-WORKER-DOMAIN/slack/events
+    bot_events:
+      - app_mention
   interactivity:
     is_enabled: true
-    request_url: https://po-notifications.vercel.app/slack/events
+    request_url: https://YOUR-WORKER-DOMAIN/slack/events
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false

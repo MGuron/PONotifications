@@ -8,6 +8,8 @@ This app accepts product events from a webhook from vendordiff.com, looks up eac
 in the configured Google Sheet using the final segment of the row's product URL,
 and posts one Slack message when a matching row has a status of `Approved`,
 `Out of Stock`, or `Under Review`.
+It also serves Slack Events API and interactive requests for the PO status
+summary.
 
 The worksheet must have a header row containing one product URL column named
 `Link`, `URL`, `Product Link`, or `Product URL`, plus one `Status` column.
@@ -32,6 +34,7 @@ Set these environment variables in the deployment environment:
 | Variable | Description |
 | --- | --- |
 | `SLACK_BOT_TOKEN` | Bot token for the installed Slack app (`xoxb-...`). |
+| `SLACK_SIGNING_SECRET` | Signing secret used to verify Slack requests. |
 | `SLACK_USERGROUP_ID` | Slack user group ID to notify. |
 | `SLACK_NOTIFICATION_CHANNEL_ID` | Channel ID where the bot posts notifications. |
 | `WEBHOOK_SECRET` | Shared secret required in the `X-Webhook-Secret` request header. |
@@ -41,40 +44,31 @@ Set these environment variables in the deployment environment:
 
 Share the spreadsheet with the service account email as a Viewer.
 
-## Deploy to Vercel
+## Deploy to Cloudflare Workers
 
-The repository is configured to deploy `api/index.py` as a Python function.
-Vercel installs the packages in the root `requirements.txt`, and `vercel.json`
-maps `/webhook` and `/health` to the function. No separate web server or Slack
-Socket Mode process is required.
+The Worker is implemented in `src/index.js` and configured by `wrangler.toml`.
+It uses Cloudflare Workers Web APIs and does not install or run the Python
+packages in `requirements.txt`.
 
-1. Import this repository into Vercel and set the project root to the repository
-   root (the folder containing `requirements.txt` and `vercel.json`).
-2. Add every required variable from the configuration table to the Vercel
-   project. Add them to each environment (Production, Preview, or Development)
-   where the app should run. Paste the service account JSON as one JSON value.
-3. Deploy the project and share the Google Sheet with the service account email
-   as a Viewer.
-4. Configure the vendor webhook to send `POST` requests to
-   `https://YOUR-VERCEL-DOMAIN/webhook`, with the JSON payload and
+1. Install Wrangler with `npm install`.
+2. Authenticate with Cloudflare using `npx wrangler login`.
+3. Add each secret from the configuration table with
+   `npx wrangler secret put SECRET_NAME`. Paste the service-account JSON as one
+   JSON value.
+4. Deploy with `npm run deploy`. Wrangler reports the deployed Worker URL.
+5. Replace `YOUR-WORKER-DOMAIN` in `manifest.yaml` with the deployed domain,
+   then update the Slack app's Events API and Interactivity request URLs and
+   reinstall/re-authorize the app if Slack requests it. Both callback URLs end
+   in `/slack/events`.
+6. Configure the vendor webhook to send `POST` requests to
+   `https://YOUR-WORKER-DOMAIN/webhook`, with the JSON payload and
    `X-Webhook-Secret` header.
-5. Check `https://YOUR-VERCEL-DOMAIN/health`; a healthy deployment returns
+7. Check `https://YOUR-WORKER-DOMAIN/health`; a healthy deployment returns
    `{"status":"ok"}`.
 
-The function has a 30-second maximum duration configured in `vercel.json`.
-Vercel account and plan limits still apply.
-
-To run locally, install dependencies with:
-
-```sh
-python -m pip install -r requirements.txt
-```
-
-Set the environment variables locally and run:
-
-```sh
-python webhook_app.py
-```
+For local development, create `.dev.vars` with the same key/value pairs as the
+Worker secrets. Do not commit that file. Run `npm run dev` to start Wrangler
+locally and `npm test` to run the Worker unit tests.
 
 ## Webhook payload
 
@@ -106,3 +100,12 @@ The endpoint accepts version 1 payloads in the following shape:
 
 Send the shared secret as `X-Webhook-Secret`. Non-matching events return HTTP
 200 without posting to Slack; invalid payloads return HTTP 400.
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | Health check returning `{"status":"ok"}`. |
+| `POST /webhook` | Vendor product events; requires `X-Webhook-Secret`. |
+| `POST /slack/events` | Slack Events API and interactive requests; Slack signatures are verified. |
+| `POST /summary` | Alias for Slack requests used by existing app configurations. |

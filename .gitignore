@@ -3,8 +3,13 @@
 Scripts/*
 Lib/*
 .vscode
+node_modules/
+.dev.vars
 .__pycache__
 */.__pycache_
-tests
+tests/
+!tests/
+tests/*
+!tests/worker.test.js
 *.cfg
 *.pyc
