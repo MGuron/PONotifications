@@ -265,11 +265,15 @@ function buildSummaryBlocks(sheetValues, groupId) {
   return blocks;
 }
 
-async function sendSummary(env) {
-  const channel = env.SLACK_NOTIFICATION_CHANNEL_ID?.trim();
-  if (!channel) throw new Error("SLACK_NOTIFICATION_CHANNEL_ID is not configured");
+async function buildSummaryForEnv(env, groupId = env.SLACK_USERGROUP_ID?.trim()) {
   const values = await readSheet(env);
-  const blocks = buildSummaryBlocks(values, env.SLACK_USERGROUP_ID?.trim());
+  return buildSummaryBlocks(values, groupId);
+}
+
+async function sendSummary(env, channelId = env.SLACK_NOTIFICATION_CHANNEL_ID) {
+  const channel = channelId?.trim();
+  if (!channel) throw new Error("Slack destination channel is not configured");
+  const blocks = await buildSummaryForEnv(env);
   return postSlackMessage(env, { channel, text: "PO status update", blocks });
 }
 
@@ -293,12 +297,12 @@ async function verifySlackRequest(request, rawBody, secret) {
   return constantTimeEqual(signature, `v0=${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`);
 }
 
-async function sendResponseUrl(responseUrl, text) {
+async function sendResponseUrl(responseUrl, payload) {
   if (!responseUrl) return;
   const response = await fetch(responseUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ response_type: "ephemeral", text }),
+    body: JSON.stringify(payload),
   });
   if (!response.ok) throw new Error(`Slack response_url request failed: ${response.status}`);
 }
@@ -352,10 +356,16 @@ async function handleSlackRequest(request, env, context) {
       scheduleSlackWork(context, (async () => {
         try {
           await sendSummary(env);
-          await sendResponseUrl(payload.response_url, "PO status summary sent.");
+          await sendResponseUrl(payload.response_url, {
+            response_type: "ephemeral",
+            text: "PO status summary sent.",
+          });
         } catch (error) {
           console.error("Unable to send PO status summary", error);
-          await sendResponseUrl(payload.response_url, `Unable to send PO summary: ${error.message}`);
+          await sendResponseUrl(payload.response_url, {
+            response_type: "ephemeral",
+            text: `Unable to send PO summary: ${error.message}`,
+          });
           throw error;
         }
       })());
@@ -365,12 +375,26 @@ async function handleSlackRequest(request, env, context) {
 
   if (form.get("command") === "/po-summary") {
     scheduleSlackWork(context, (async () => {
+      const responseUrl = form.get("response_url");
       try {
-        await sendSummary(env);
-        await sendResponseUrl(form.get("response_url"), "PO status summary sent.");
+        if (!responseUrl) throw new Error("Slack command payload is missing response_url");
+        const channelId = form.get("channel_id")?.trim();
+        const notificationChannel = env.SLACK_NOTIFICATION_CHANNEL_ID?.trim();
+        const groupId = channelId && channelId === notificationChannel
+          ? env.SLACK_USERGROUP_ID?.trim()
+          : "";
+        const blocks = await buildSummaryForEnv(env, groupId);
+        await sendResponseUrl(responseUrl, {
+          response_type: "in_channel",
+          text: "PO status update",
+          blocks,
+        });
       } catch (error) {
         console.error("Unable to send PO status summary", error);
-        await sendResponseUrl(form.get("response_url"), `Unable to send PO summary: ${error.message}`);
+        await sendResponseUrl(responseUrl, {
+          response_type: "ephemeral",
+          text: `Unable to send PO summary: ${error.message}`,
+        });
       }
     })());
     return jsonResponse({ response_type: "ephemeral", text: "Sending PO status summary." });

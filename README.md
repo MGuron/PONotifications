@@ -1,15 +1,9 @@
 ## TODO
-- filter rows in PO sheet to avoid non-supported vendors
-- Add link cleaning to the app?
+- Add a OOS/price change tracker based on Justin Tervay's webhook based thing
 
-# PO Notifications Slack app
+# PO Summary Slack app
 
-This app accepts product events from a webhook from vendordiff.com, looks up each event's `variant.id`
-in the configured Google Sheet using the final segment of the row's product URL,
-and posts one Slack message when a matching row has a status of `Approved`,
-`Out of Stock`, or `Under Review`.
-It also serves Slack Events API and interactive requests for the PO status
-summary.
+This app reads the PO sheet and returns lists of items that need to be approved, purchased, or are out of stock. The app can be run by mentioning it with `@PO Summary` or `/po-summary`. The `/` command will print the result into a message in the channel/DM where it is invoked, @ing the app will print into the purchasing channel
 
 The worksheet must have a header row containing one product URL column named
 `Link`, `URL`, `Product Link`, or `Product URL`, plus one `Status` column.
@@ -26,6 +20,10 @@ For example:
 2. Invite the bot to the channel where notifications should be posted.
 3. Create or choose a Slack user group for the notification role and copy its
    group ID. The app mentions the group with a Slack `<!subteam^GROUP_ID>` mention.
+4. The `/po-summary` slash command posts the summary in the channel or DM where
+   it was invoked. It only includes the user-group mention when run in the
+   configured notification channel. Shortcuts and app mentions continue to
+   post to the configured notification channel.
 
 ## Configuration
 
